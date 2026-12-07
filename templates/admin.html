@@ -1,1 +1,200 @@
 
+{% extends "base.html" %}
+{% block title %}Admin Panel — Uptime Monitor{% endblock %}
+{% block content %}
+
+<div class="page-header" style="margin-bottom: 28px;">
+    <h1 style="font-size: 2rem; font-weight: 800; letter-spacing: -1px; color: #fff;">⚙️ Admin Panel</h1>
+    <p style="color: var(--muted); font-size: 0.92rem; margin-top: 6px;">Websites add, delete aur manage karein. Sab kuch 1 minute interval par check hota hai.</p>
+</div>
+
+<!-- Add Site Card -->
+<div class="card" style="background: linear-gradient(180deg, var(--card), var(--bg-2)); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 24px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+        <div style="font-size: 1.1rem; font-weight: 700; color: #fff;">➕ Add New Website</div>
+    </div>
+    
+    <form id="addForm" style="display: grid; grid-template-columns: 1fr 1fr 140px; gap: 16px; align-items: end;">
+        <div>
+            <label style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Name</label>
+            <input type="text" id="name" placeholder="My Website" required style="width: 100%; height: 46px; padding: 0 16px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 0.95rem; font-family: inherit; box-sizing: border-box;">
+        </div>
+        <div>
+            <label style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">URL</label>
+            <input type="url" id="url" placeholder="https://example.com" required style="width: 100%; height: 46px; padding: 0 16px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 0.95rem; font-family: inherit; box-sizing: border-box;">
+        </div>
+        <div>
+            <button type="submit" class="btn" style="width: 100%; height: 46px; background: linear-gradient(135deg, var(--primary), var(--primary-2)); color: white; border: none; border-radius: 10px; font-weight: 600; font-size: 0.95rem; cursor: pointer; white-space: nowrap;">
+                Add Website
+            </button>
+        </div>
+    </form>
+    <div id="msg" style="margin-top: 14px;"></div>
+</div>
+
+<!-- Manage Sites -->
+<div class="card" style="background: linear-gradient(180deg, var(--card), var(--bg-2)); border: 1px solid var(--border); border-radius: 16px; padding: 24px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <div style="font-size: 1.1rem; font-weight: 700; color: #fff;">🗂 Manage Websites</div>
+        <button class="btn btn-ghost btn-sm" onclick="loadSites(true)" style="background: var(--card-2); border: 1px solid var(--border); color: var(--text); padding: 8px 14px; border-radius: 8px; cursor: pointer;">
+            <span id="refreshIcon">🔄</span> Refresh
+        </button>
+    </div>
+    
+    <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+               <tr>
+                    <th style="text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 600; padding: 12px 14px; border-bottom: 1px solid var(--border);">#</th>
+                    <th style="text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 600; padding: 12px 14px; border-bottom: 1px solid var(--border);">Website</th>
+                    <th style="text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 600; padding: 12px 14px; border-bottom: 1px solid var(--border);">Status</th>
+                    <th style="text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 600; padding: 12px 14px; border-bottom: 1px solid var(--border);">Uptime (30d)</th>
+                    <th style="text-align: right; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 600; padding: 12px 14px; border-bottom: 1px solid var(--border);">Action</th>
+                </tr>
+            </thead>
+            <tbody id="sitesBody">
+                <tr><td colspan="5" style="text-align: center; padding: 40px; color: var(--muted);">Loading…</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<style>
+    #addForm input { margin-bottom: 0; }
+    #addForm input:focus { outline: none; border-color: var(--primary) !important; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15); }
+    #addForm button:hover { opacity: 0.9; }
+    @media (max-width: 768px) {
+        #addForm { grid-template-columns: 1fr !important; }
+    }
+</style>
+
+<script>
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[char]);
+}
+
+function getSafeHttpUrl(value) {
+    try {
+        const url = new URL(value, window.location.origin);
+        return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+async function loadSites(showSpin = false) {
+    if (showSpin) document.getElementById('refreshIcon').classList.add('spin');
+    try {
+        const res = await fetch('/api/sites');
+        if (res.status === 401) { window.location = '/login?next=/admin'; return; }
+        const sites = await res.json();
+        const body = document.getElementById('sitesBody');
+        
+        if (sites.length === 0) {
+            body.innerHTML = `
+                <tr><td colspan="5" style="text-align:center; padding:40px; color:var(--muted);">
+                    <div style="font-size:2rem; margin-bottom:10px; opacity:0.5;">📭</div>
+                    Abhi koi website nahi hai. Upar form se add karein.
+                </td></tr>`;
+            return;
+        }
+        
+        body.innerHTML = sites.map(s => {
+            const u = s.uptime_30d ?? 0;
+            let color = 'var(--green)';
+            if (u < 75) color = 'var(--yellow)';
+            if (u < 45) color = 'var(--red)';
+            
+            const badgeClass = s.status === 'online' ? 'badge online' : (s.status === 'offline' ? 'badge offline' : 'badge pending');
+            const siteId = Number(s.id);
+            const safeUrl = getSafeHttpUrl(s.url);
+            const siteUrl = escapeHtml(s.url);
+            const siteLink = safeUrl
+                ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener" style="color:var(--muted); text-decoration:none;">${siteUrl}</a>`
+                : siteUrl;
+            
+            return `
+            <tr>
+                <td style="padding: 16px 14px; border-bottom: 1px solid var(--border); color:var(--muted); font-family:monospace;">${escapeHtml(s.id)}</td>
+                <td style="padding: 16px 14px; border-bottom: 1px solid var(--border);">
+                    <div class="site-name" style="font-weight: 600; color: #fff;">${escapeHtml(s.name)}</div>
+                    <div style="color:var(--muted); font-size:0.75rem; font-family:monospace; margin-top:2px;">
+                        ${siteLink}
+                    </div>
+                </td>
+                <td style="padding: 16px 14px; border-bottom: 1px solid var(--border);">
+                    <span class="${badgeClass}">${escapeHtml(s.status.toUpperCase())}</span>
+                </td>
+                <td style="padding: 16px 14px; border-bottom: 1px solid var(--border); font-weight: 700; color: ${color};">
+                    ${escapeHtml(u)}%
+                </td>
+                <td style="padding: 16px 14px; border-bottom: 1px solid var(--border); text-align: right;">
+                    <button class="btn btn-danger btn-sm" data-site-id="${escapeHtml(siteId)}" style="background: var(--red-bg); color: var(--red); border: 1px solid rgba(239,68,68,0.3); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600;">
+                        🗑 Delete
+                    </button>
+                </td>
+            </tr>`;
+        }).join('');
+    } catch (e) {
+        console.error(e);
+        document.getElementById('sitesBody').innerHTML =
+            `<tr><td colspan="5" style="text-align:center; padding:40px; color:var(--red);">⚠️ Load error.</td></tr>`;
+    } finally {
+        if (showSpin) setTimeout(() => document.getElementById('refreshIcon').classList.remove('spin'), 500);
+    }
+}
+
+document.getElementById('sitesBody').addEventListener('click', event => {
+    const button = event.target.closest('button[data-site-id]');
+    if (!button) return;
+    const row = button.closest('tr');
+    const name = row.querySelector('.site-name').textContent;
+    deleteSite(Number(button.dataset.siteId), name);
+});
+
+document.getElementById('addForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('name').value.trim();
+    const url = document.getElementById('url').value.trim();
+    const msg = document.getElementById('msg');
+    msg.textContent = '⏳ Adding…';
+    msg.style.color = 'var(--muted)';
+
+    const res = await fetch('/api/sites', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name, url})
+    });
+    const data = await res.json();
+    if (res.ok) {
+        msg.textContent = '✅ Website added successfully!';
+        msg.style.color = 'var(--green)';
+        document.getElementById('name').value = '';
+        document.getElementById('url').value = '';
+        loadSites();
+        setTimeout(() => msg.textContent = '', 3000);
+    } else {
+        msg.textContent = `❌ ${data.error || 'Error'}`;
+        msg.style.color = 'var(--red)';
+    }
+});
+
+async function deleteSite(id, name) {
+    if (!Number.isSafeInteger(id) || id < 1) {
+        console.error('Invalid site ID; delete request was not sent.');
+        return;
+    }
+    if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
+    await fetch(`/api/sites/${id}`, {method: 'DELETE'});
+    loadSites();
+}
+
+loadSites();
+</script>
+{% endblock %}
