@@ -32,3 +32,10 @@ Aapke system mein **Python 3.8+** installed hona chahiye.
 Terminal / PowerShell kholein aur project folder mein jayein, phir ye command chalayein:
 ```bash
 pip install flask apscheduler requests werkzeug
+```
+
+### 3. Run Website
+Apne website ko start kara
+```bash
+python3 app.py
+```
