@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Uptime Monitor{% endblock %}
+{% block content %}
+
+<div class="dash-header">
+    <div>
+        <h1>System Status</h1>
+        <p>Live monitoring · auto-refresh every 30s</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" onclick="loadAll(true)">
+        <span id="refreshIcon">🔄</span> Refresh
+    </button>
+</div>
+
+<!-- ═══════ HERO STATS ═══════ -->
+<div class="hero-grid">
+    <div class="hero-card hero-total">
+        <div class="hero-glow"></div>
+        <div class="hero-icon">🌐</div>
+        <div class="hero-body">
+            <div class="hero-val" id="statTotal">—</div>
+            <div class="hero-lbl">Total Sites</div>
+        </div>
+    </div>
+    <div class="hero-card hero-up">
+        <div class="hero-glow"></div>
+        <div class="hero-icon">✅</div>
+        <div class="hero-body">
+            <div class="hero-val" id="statOnline">—</div>
+            <div class="hero-lbl">Online Now</div>
+        </div>
+    </div>
+    <div class="hero-card hero-down">
+        <div class="hero-glow"></div>
+        <div class="hero-icon">⚠️</div>
+        <div class="hero-body">
+            <div class="hero-val" id="statOffline">—</div>
+            <div class="hero-lbl">Offline Now</div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════ SERVER CARDS ═══════ -->
+<div class="sec-title">
+    <span class="sec-dot"></span>
+    <span>Monitored Servers</span>
+    <span class="sec-count" id="secCount">0</span>
+</div>
+
+<div id="serverGrid" class="server-grid">
+    <div class="server-card skeleton"><div class="skeleton-line"></div></div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════
+   STYLES
+══════════════════════════════════════════════════════ */
+const style = document.createElement('style');
+style.textContent = `
+    .dash-header {
+        display: flex; justify-content: space-between; align-items: flex-end;
+        gap: 16px; margin-bottom: 28px; flex-wrap: wrap;
+    }
+    .dash-header h1 {
+        font-size: 2rem; font-weight: 800; letter-spacing: -1px;
+        background: linear-gradient(135deg, #fff 0%, #94a3b8 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+    .dash-header p { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
+
+    /* ─── Hero Stats ─── */
+    .hero-grid {
+        display: grid; grid-template-columns: repeat(3, 1fr);
+        gap: 16px; margin-bottom: 36px;
+    }
+    .hero-card {
+        position: relative; background: linear-gradient(165deg, var(--card) 0%, var(--bg-2) 100%);
+        border: 1px solid var(--border); border-radius: 18px; padding: 22px;
+        display: flex; align-items: center; gap: 16px; overflow: hidden;
+        transition: transform 0.25s, border-color 0.25s;
+    }
+    .hero-card:hover { transform: translateY(-3px); }
+    .hero-glow {
+        position: absolute; top: -40%; right: -30%; width: 140px; height: 140px;
+        border-radius: 50%; filter: blur(50px); opacity: 0.35; pointer-events: none;
+    }
+    .hero-icon {
+        width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+        font-size: 1.4rem; flex-shrink: 0; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
+    }
+    .hero-body { position: relative; z-index: 1; }
+    .hero-val { font-size: 1.9rem; font-weight: 800; letter-spacing: -1px; line-height: 1; }
+    .hero-lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-top: 6px; font-weight: 600; }
+    .hero-total .hero-glow { background: #6366f1; }
+    .hero-total .hero-val { color: #a5b4fc; }
+    .hero-up .hero-glow { background: #10b981; }
+    .hero-up .hero-val { color: #34d399; }
+    .hero-down .hero-glow { background: #ef4444; }
+    .hero-down .hero-val { color: #f87171; }
+
+    /* ─── Section Title ─── */
+    .sec-title { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; font-size: 1.15rem; font-weight: 700; }
+    .sec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); animation: pulse 2s infinite; }
+    .sec-count { background: var(--card-2); color: var(--muted); font-size: 0.75rem; font-weight: 700; padding: 3px 10px; border-radius: 20px; border: 1px solid var(--border); }
+
+    /* ─── Server Grid ─── */
+    .server-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 20px; }
+    .server-card {
+        position: relative; background: linear-gradient(165deg, var(--card) 0%, var(--bg-2) 100%);
+        border: 1px solid var(--border); border-radius: 18px; padding: 22px; overflow: hidden;
+        transition: transform 0.25s, border-color 0.3s, box-shadow 0.3s;
+    }
+    .server-card:hover { transform: translateY(-4px); box-shadow: 0 12px 40px rgba(0,0,0,0.4); }
+    .server-card.is-online { border-color: rgba(16, 185, 129, 0.3); box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.08), 0 8px 30px rgba(16, 185, 129, 0.05); }
+    .server-card.is-offline { border-color: rgba(239, 68, 68, 0.3); box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.08), 0 8px 30px rgba(239, 68, 68, 0.05); }
+    
+    .server-card.is-online::before, .server-card.is-offline::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+    .server-card.is-online::before { background: linear-gradient(90deg, transparent, var(--green), transparent); animation: slide 2.5s infinite; }
+    .server-card.is-offline::before { background: linear-gradient(90deg, transparent, var(--red), transparent); animation: slide 1.5s infinite; }
+    @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+
+    /* Header */
+    .sc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+    .sc-name { font-weight: 700; font-size: 1.08rem; letter-spacing: -0.3px; color: #f1f5f9; }
+    .sc-url { color: var(--muted); font-size: 0.72rem; font-family: 'SF Mono', monospace; margin-top: 4px; word-break: break-all; opacity: 0.8; }
+
+    /* Status Pill */
+    .status-pill { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 20px; font-size: 0.72rem; font-weight: 800; letter-spacing: 1px; white-space: nowrap; text-transform: uppercase; }
+    .status-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .status-pill.up { background: rgba(16, 185, 129, 0.12); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .status-pill.up .dot { animation: pulse 1.6s infinite; box-shadow: 0 0 8px currentColor; }
+    .status-pill.down { background: rgba(239, 68, 68, 0.12); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .status-pill.down .dot { animation: pulse 0.8s infinite; box-shadow: 0 0 10px currentColor; }
+    .status-pill.unknown { background: rgba(100, 116, 139, 0.1); color: var(--gray); border: 1px solid rgba(100, 116, 139, 0.2); }
+
+    /* 🔥 1-Hour Uptime Header inside card */
+    .sc-uptime-head {
+        display: flex; align-items: center; justify-content: space-between;
+        margin-bottom: 12px;
+    }
+    .sc-uptime-lbl { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); font-weight: 600; }
+    .sc-uptime-val { font-size: 1.4rem; font-weight: 800; letter-spacing: -0.5px; }
+    
+    /* Colors for % text and bars */
+    .val-green, .bar-green { color: var(--green); }
+    .val-yellow, .bar-yellow { color: var(--yellow); }
+    .val-red, .bar-red { color: var(--red); }
+    
+    .mini-bar.bar-green-bg { background: var(--green); box-shadow: 0 0 10px rgba(16,185,129,0.4); }
+    .mini-bar.bar-yellow-bg { background: var(--yellow); box-shadow: 0 0 10px rgba(245,158,11,0.4); }
+    .mini-bar.bar-red-bg { background: var(--red); box-shadow: 0 0 10px rgba(239,68,68,0.4); }
+
+    /* 🔥 Horizontal Line (Bars) */
+    .sc-bars-line {
+        display: flex;
+        gap: 3px;
+        height: 8px;
+        margin-bottom: 20px;
+    }
+    .mini-bar {
+        flex: 1;
+        border-radius: 3px;
+        background: rgba(255,255,255,0.1); /* default */
+        transition: transform 0.2s;
+    }
+    .mini-bar:hover {
+        transform: scaleY(1.5);
+    }
+
+    /* Footer */
+    .sc-footer { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; color: var(--muted); padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.05); }
+    .sc-footer a { color: #818cf8; text-decoration: none; font-weight: 600; transition: color 0.2s; }
+    .sc-footer a:hover { color: #a5b4fc; }
+
+    /* Skeleton & Responsive */
+    .skeleton { min-height: 180px; animation: shimmer 1.5s infinite; background: linear-gradient(90deg, var(--card) 0%, var(--card-2) 50%, var(--card) 100%); background-size: 200% 100%; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    @media (max-width: 900px) { .hero-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 768px) {
+        .hero-grid { grid-template-columns: 1fr; }
+        .hero-card { padding: 18px; }
+        .hero-val { font-size: 1.6rem; }
+        .server-grid { grid-template-columns: 1fr; }
+    }
+`;
+document.head.appendChild(style);
+
+/* ══════════════════════════════════════════════════════
+   RENDER LOGIC
+══════════════════════════════════════════════════════ */
+
+// Function to decide color based on percentage
+function getStatusColor(uptime) {
+    if (uptime === null || uptime === undefined) return 'empty';
+    if (uptime >= 75) return 'green';
+    if (uptime >= 45) return 'yellow';
+    return 'red';
+}
+
+function renderServerCard(s) {
+    const isUp = s.status === 'online';
+    const isDown = s.status === 'offline';
+    const cardClass = isUp ? 'is-online' : (isDown ? 'is-offline' : '');
+    const pillClass = isUp ? 'up' : (isDown ? 'down' : 'unknown');
+    const pillLabel = isUp ? 'UP' : (isDown ? 'DOWN' : 'UNKNOWN');
+
+    const hourly = s.hourly || [];
+    
+    // Get the CURRENT hour's uptime (last item in the hourly array)
+    let currentHourUptime = null;
+    let currentColor = 'empty';
+    let currentText = 'N/A';
+    
+    if (hourly.length > 0) {
+        const latest = hourly[hourly.length - 1];
+        if (latest.total > 0) {
+            currentHourUptime = latest.uptime;
+            currentColor = getStatusColor(currentHourUptime);
+            currentText = `${currentHourUptime}%`;
+        }
+    }
+
+    // Sirf data wale blocks dikhein
+    const validHours = hourly.filter(h => h.total > 0);
+
+    // Agar abhi tak koi data collect nahi hua (nayi website hai)
+    if (validHours.length === 0) {
+        document.getElementById('secCount').innerHTML = `<span style="color:var(--muted); font-size:0.85rem;">(Waiting for first check...)</span>`;
+    }
+
+    const bars = hourly.map(h => {
+        if (h.total === 0) {
+            // Data na hone par block transparent rakhein
+            return `<div class="mini-bar" style="background: transparent; border: 1px dashed rgba(255,255,255,0.1);"></div>`;
+        }
+
+        const colorClass = getStatusColor(h.uptime);
+        const tip = `${h.hour} · ${h.uptime}%`;
+        return `<div class="mini-bar bar-${colorClass}-bg" title="${tip}"></div>`;
+    }).join('');
+
+    const last = s.last_check ? new Date(s.last_check).toLocaleTimeString() : '—';
+
+    return `
+    <div class="server-card ${cardClass}">
+        <div class="sc-header">
+            <div style="min-width:0;">
+                <div class="sc-name">${s.name}</div>
+                <div class="sc-url">${s.url}</div>
+            </div>
+            <span class="status-pill ${pillClass}">
+                <span class="dot"></span>${pillLabel}
+            </span>
+        </div>
+
+        <!-- 🔥 1-Hour Uptime + Bars -->
+        <div class="sc-uptime-head">
+            <span class="sc-uptime-lbl">UPTIME (1H)</span>
+            <span class="sc-uptime-val val-${currentColor}">${currentText}</span>
+        </div>
+        
+        <div class="sc-bars-line">
+            ${bars}
+        </div>
+
+        <div class="sc-footer">
+            <span>Last check: ${last}</span>
+            <a href="${s.url}" target="_blank" rel="noopener">Visit ↗</a>
+        </div>
+    </div>`;
+}
+
+async function loadAll(showSpin = false) {
+    if (showSpin) document.getElementById('refreshIcon').classList.add('spin');
+    try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        const sites = data.sites || [];
+
+        document.getElementById('statTotal').textContent = sites.length;
+        document.getElementById('statOnline').textContent = sites.filter(s => s.status === 'online').length;
+        document.getElementById('statOffline').textContent = sites.filter(s => s.status === 'offline').length;
+        document.getElementById('secCount').textContent = sites.length;
+
+        const grid = document.getElementById('serverGrid');
+        if (sites.length === 0) {
+            grid.innerHTML = `
+            <div class="card" style="grid-column:1/-1; text-align:center; padding:80px 20px;">
+                <div style="font-size:3.5rem; opacity:0.3;">📭</div>
+                <p style="color:var(--muted); margin-top:16px; font-size:1rem;">Abhi koi website add nahi hui.</p>
+                <p style="color:var(--muted); font-size:0.85rem; margin-top:4px;">Admin panel se websites add karein.</p>
+            </div>`;
+            return;
+        }
+        grid.innerHTML = sites.map(renderServerCard).join('');
+    } catch (e) {
+        console.error(e);
+        document.getElementById('serverGrid').innerHTML =
+            `<div class="card" style="grid-column:1/-1; color:var(--red); padding:40px; text-align:center;">
+                ⚠️ Data load nahi hua. Refresh karein.
+            </div>`;
+    } finally {
+        if (showSpin) setTimeout(() => document.getElementById('refreshIcon').classList.remove('spin'), 500);
+    }
+}
+
+loadAll();
+setInterval(() => loadAll(), 30000);
+</script>
+{% endblock %}
